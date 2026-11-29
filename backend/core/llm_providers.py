@@ -491,6 +491,73 @@ def relay_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any])
     return request
 
 
+DEFAULT_OLLAMA_NUM_CTX = 16384
+DEFAULT_OLLAMA_KEEP_ALIVE = "2m"
+
+
+def _safe_ollama_thread_count() -> int:
+    env_val = os.environ.get("AUTOCLIP_OLLAMA_NUM_THREAD")
+    if env_val:
+        try:
+            return max(1, int(env_val))
+        except (ValueError, TypeError):
+            pass
+    cores = os.cpu_count() or 4
+    return max(1, cores - 2) if cores > 2 else 1
+
+
+def _ollama_runtime_chat_kwargs(base_url: Optional[str], request: Dict[str, Any]) -> Dict[str, Any]:
+    """Inject safe runtime options (num_ctx, num_thread, keep_alive) for local Ollama endpoints.
+
+    Prevents 100% all-core CPU saturation, excessive VRAM allocation (e.g. 32k default context),
+    and model memory hoarding after pipeline completion.
+    """
+    if not is_local_url(base_url):
+        return request
+    guarded = dict(request)
+    extra = dict(guarded.get("extra_body") or {})
+    options = dict(extra.get("options") or {})
+
+    if "num_ctx" not in options:
+        env_ctx = os.environ.get("AUTOCLIP_OLLAMA_NUM_CTX")
+        try:
+            options["num_ctx"] = int(env_ctx) if env_ctx else DEFAULT_OLLAMA_NUM_CTX
+        except (ValueError, TypeError):
+            options["num_ctx"] = DEFAULT_OLLAMA_NUM_CTX
+
+    if "num_thread" not in options:
+        options["num_thread"] = _safe_ollama_thread_count()
+
+    extra["options"] = options
+
+    if "keep_alive" not in extra:
+        extra["keep_alive"] = os.environ.get("AUTOCLIP_OLLAMA_KEEP_ALIVE", DEFAULT_OLLAMA_KEEP_ALIVE)
+
+    guarded["extra_body"] = extra
+    return guarded
+
+
+def _strip_ollama_extra_body(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Strip Ollama-specific options & keep_alive if a local/relay server rejects them with HTTP 400."""
+    extra = payload.get("extra_body")
+    if not isinstance(extra, dict) or not any(k in extra for k in ("options", "keep_alive")):
+        return None
+    stripped_extra = {k: v for k, v in extra.items() if k not in ("options", "keep_alive")}
+    cleaned = dict(payload)
+    if stripped_extra:
+        cleaned["extra_body"] = stripped_extra
+    else:
+        cleaned.pop("extra_body", None)
+    return cleaned
+
+
+def _rejects_ollama_param(error: Any) -> bool:
+    if getattr(error, "status_code", None) != 400:
+        return False
+    text = str(error or "").lower()
+    return any(tok in text for tok in ("options", "keep_alive", "num_ctx", "num_thread", "extra_body", "unrecognized", "unknown parameter", "unsupported"))
+
+
 def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any]) -> Dict[str, Any]:
     """Disable default deep thinking on local Ollama hybrid models (Qwen3/3.5, Gemma4) for structured JSON steps.
 
@@ -682,11 +749,11 @@ class OpenAIProvider(LLMProvider):
             model = self.request_model()
             full_input = self._build_full_input(prompt, input_data)
             from backend.core.custom_request_options import apply_chat_options
-            payload = token_param_kwargs(model, self.base_url, _ollama_thinking_chat_kwargs(self.base_url, guarded_chat_kwargs(self.base_url, apply_chat_options({
+            payload = token_param_kwargs(model, self.base_url, _ollama_runtime_chat_kwargs(self.base_url, _ollama_thinking_chat_kwargs(self.base_url, guarded_chat_kwargs(self.base_url, apply_chat_options({
                 "model": model,
                 "messages": [{"role": "user", "content": full_input}],
                 **{key: value for key, value in kwargs.items() if key != "stream"},
-            }, getattr(self, 'kwargs', {})))))
+            }, getattr(self, 'kwargs', {}))))))
             # A long think used to die on a silent socket. Stream when the host
             # can; a refusal or a single JSON body is assembled the same way.
             payload["stream"] = True
@@ -711,6 +778,10 @@ class OpenAIProvider(LLMProvider):
                     retry_payload = _strip_thinking_extra_body(payload)
                     if retry_payload is not None:
                         logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
+                elif _rejects_ollama_param(error):
+                    retry_payload = _strip_ollama_extra_body(payload)
+                    if retry_payload is not None:
+                        logger.info("本地接口拒绝 options/keep_alive 参数，移除后重试一次 (%s)", sanitize_model(model))
                 if retry_payload is None:
                     raise
                 # The manager reserved the first SDK call, not this compatibility
