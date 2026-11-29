@@ -73,13 +73,7 @@ data/*.json
 data/*.port
 
 # 项目数据目录（包含用户上传的视频和生成的文件）
-data/projects/
-data/uploads/
-data/temp/
-data/output/
-data/backups/
-data/cache/
-data/shutdown_markers/
+data/
 backend/data/
 
 # 前端依赖与构建产物
@@ -160,6 +154,7 @@ control/
 # Python 打包产物
 *.egg-info/
 .agent/
+.agents
 .claude/
 .mcp.json
 agent_docs/
@@ -168,3 +163,4 @@ task.md
 test-results/
 playwright-report/
 .strix/
+samples/
