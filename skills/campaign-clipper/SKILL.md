@@ -77,6 +77,8 @@ Ketika menerima materi brief, langsung ekstraksi atau tanyakan komponen kunci be
 7. **Aturan Caption & Hashtag**:
    - Akun wajib di baris pertama deskripsi (misal: TikTok `@...`, Instagram `@...`).
    - Hashtag wajib yang tidak boleh terlewat (misal: `#3726MDPL #rinjani`).
+8. **Aset Pendukung & Dinamika Visual (Opsional)**:
+   - Tanyakan apakah ada B-roll, video reaksi, screen recording, packshot produk, atau BGM yang bisa disisipkan agar video tidak monoton.
 
 ---
 
@@ -93,7 +95,9 @@ samples/
 └── suli_short/
     ├── suli_story.mp4
     ├── pnl_calendar.png
-    └── cryptowave_post.png
+    ├── cryptowave_post.png
+    ├── broll/          # Video tambahan / footage pendukung (opsional)
+    └── bgm/            # Musik latar sesuai mood (opsional)
 ```
 
 ### Tips Pengambilan Aset:
@@ -120,12 +124,23 @@ Jika video utama adalah video panjang (wawancara, podcast, review, vlog):
 ```
 AutoClip akan menggunakan **Ollama local AI (`qwen2.5-coder:7b`)** dengan pengaturan daya tahan CPU/VRAM yang sudah dioptimasi untuk menganalisis highlight dan hook.
 
-### Mode B: Multi-Asset Campaign Composition (Scripted FFmpeg Assembly)
-Jika brief mewajibkan perakitan beberapa footage (Trailer + Hook Eksternal + Bumper Ending Resmi + Overlay Teks/PnL), buat script render khusus (`render_<campaign>.py`):
-1. **Vertical 9:16 Canvas**: Konversi ke 1080x1920 dengan latar belakang blur adaptif (`scale=1080:1920:force_original_aspect_ratio=increase,boxblur=20:5`).
-2. **Hook Overlay (0:00 - 0:04)**: Pasang teks headline atau foto/grafik di area tengah-bawah yang aman (`drawtext` dengan escaping rapi `\:`).
-3. **Safe Area Protection**: Letakkan teks di antara `y: 400` dan `y: 1400` agar tidak tertutup tombol TikTok/Reels di sisi kanan atau caption di bagian bawah.
-4. **Bumper Concatenation**: Gabungkan video utama dengan bumper ending wajib (resample frame rate `r=30`, sample rate `ar=44100`, audio stereo).
+### Mode B: Multi-Asset & Dynamic Storytelling Assembly (Scripted FFmpeg Assembly)
+Jika brief mewajibkan perakitan beberapa footage atau ingin membuat potongan podcast/talking-head terasa lebih hidup dan tidak monoton, buat script render khusus (`render_<campaign>.py`) dengan standar berikut:
+1. **Struktur Alur Multi-Act (Non-Linear Flow)**:
+   - Rangkai alur **Act 1 (Hook 0–5s dari momen paling kuat)** → **Act 2 (Bridge / Main Story)** → **Act 3 (Edukasi / CTA & Bumper)**, bukan sekadar potongan lurus satu segmen.
+2. **Anti-Monotony Visual (B-Roll, J-Cut/L-Cut, Split-Screen)**:
+   - **B-Roll Cutaway**: Pertahankan audio pembicara tetap berjalan mulus (J-cut / L-cut) sambil mengganti visual ke video B-roll, packshot produk, atau footage lain selama 2–4 detik setiap 4–7 detik agar mata tidak bosan.
+   - **Split-Screen / PiP**: Untuk materi podcast + visual pendukung, gunakan tata letak atas-bawah (misal atas: B-roll/produk, bawah: pembicara) atau *picture-in-picture*.
+3. **Pacing & Dynamic Framing**:
+   - Pangkas jeda hening (*dead air*) dengan *jump-cut* rapat.
+   - Variasikan framing antar potongan (misal *medium shot* ↔ *close-up* crop ringan, atau *slow zoom-in* halus `1.0` → `1.08x`) supaya layar tidak statis.
+4. **Audio Layering & Transisi Natural**:
+   - Gunakan *audio crossfade* singkat (`acrossfade=d=0.08`–`0.15`) antar sambungan Act agar suara tidak terdengar putus kasar.
+   - Jika ada BGM di `bgm/`, campurkan pada level rendah (`volume=0.10`–`0.15` atau *ducking* di bawah vokal) dengan *fade-in/fade-out* halus.
+5. **Vertical 9:16 Canvas**: Konversi ke 1080x1920 dengan latar belakang blur adaptif (`scale=1080:1920:force_original_aspect_ratio=increase,boxblur=20:5`).
+6. **Hook Overlay (0:00 - 0:04)**: Pasang teks headline atau foto/grafik di area tengah-bawah yang aman (`drawtext` dengan escaping rapi `\:`).
+7. **Safe Area Protection**: Letakkan teks dan subtitle di antara `y: 400` dan `y: 1400` agar tidak tertutup tombol TikTok/Reels di sisi kanan atau caption di bagian bawah.
+8. **Bumper Concatenation**: Gabungkan video utama dengan bumper ending wajib (resample frame rate `r=30`, sample rate `ar=44100` atau `48000`, audio stereo).
 
 ---
 
@@ -139,6 +154,7 @@ Sebelum memberikan hasil ke pengguna, lakukan verifikasi mandiri terhadap 6 chec
 - [ ] **Check 4: Angka & Fakta Akurat**: Angka nominal (seperti PnL $54.500 USD / Rp 1 Miliar atau tanggal rilis 3 Desember) sama persis dengan materi brief.
 - [ ] **Check 5: Do's & Don'ts Clear**: Tidak ada kata-kata terlarang (janji cuan, rekomendasi beli koin, sponsor luar, tag dilarang).
 - [ ] **Check 6: Safe Area & Subtitle**: Teks tidak menabrak wajah subjek dan tidak tenggelam di luar batas layar.
+- [ ] **Check 7: Ritme Visual & Audio Natural**: Tidak ada segmen statis >6–8 detik tanpa variasi framing/B-roll/teks, tidak ada *dead air* panjang, sambungan antar-act halus, dan BGM tidak menenggelamkan vokal.
 
 ---
 
